@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Probis Kemenkeu — Tree Diagram (Live)</title>
+<style>
+:root{--navy:#0f2747;--navy2:#1b3a63;--brand:#0a5ca8;--brand-d:#084d8f;--teal:#0d9488;--teal-l:#14b8a6;--teal-bg:#e6f5f3;--ink:#1f2937;--muted:#64748b;--line:#e6ebf2;--bg:#eef2f7;--card:#fff;--warn:#d97706;--red:#dc2626;--accent-bg:#e8f1fb;--shadow:0 1px 2px rgba(16,42,80,.05),0 6px 18px rgba(16,42,80,.06);--shadow-sm:0 1px 3px rgba(16,42,80,.06);--th:#f2f6fc;}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+.topbar{position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:14px;padding:14px 26px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.brand-logo{width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,var(--navy),var(--brand));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:15px;flex-shrink:0}
+.brand-txt b{display:block;color:var(--navy);font-size:15px;letter-spacing:.2px}
+.brand-txt span{font-size:11.5px;color:var(--muted)}
+.tb-spacer{flex:1}
+.crumb{font-size:12.5px;color:var(--muted)}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--teal);font-weight:600}
+.live .dot-live{width:8px;height:8px;border-radius:50%;background:var(--teal-l);box-shadow:0 0 0 4px rgba(20,184,166,.18)}
+.live.stale{color:var(--warn)} .live.stale .dot-live{background:var(--warn);box-shadow:0 0 0 4px rgba(217,119,6,.18)}
+.live.err{color:var(--red)} .live.err .dot-live{background:var(--red);box-shadow:0 0 0 4px rgba(220,38,38,.18)}
+.theme-btn,.reload-btn{background:var(--accent-bg);color:var(--brand);border:1px solid #cfe1f5;border-radius:7px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+.wrap{max-width:1180px;margin:22px auto;padding:0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:16px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 4px;font-size:17px;color:var(--navy)}
+.card .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.stat{background:var(--th);border:1px solid var(--line);border-radius:10px;padding:9px 16px;min-width:96px}
+.stat b{display:block;font-size:19px;color:var(--navy);line-height:1.1}
+.stat span{font-size:11px;color:var(--muted)}
+.tree-ctrl{margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--teal-bg);color:var(--teal);border:1px solid #b7e0db;border-radius:7px;padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn:hover{background:#d6efeb}
+.tsearch{flex:1;min-width:180px;border:1px solid var(--line);border-radius:7px;padding:6px 12px;font-size:12.5px;color:var(--ink);background:var(--card)}
+.tsearch:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.scount{font-size:11.5px;color:var(--muted)}
+ul.tree,ul.tree ul{list-style:none;margin:0;padding-left:20px}
+ul.tree{padding-left:0}
+.node{margin:2px 0}
+.node.collapsed>ul{display:none}
+.node-head{display:flex;align-items:center;gap:8px;padding:5px 9px;border-radius:7px;cursor:pointer}
+.node-head:hover{background:#f1f5f9}
+.tw{width:14px;display:inline-block;color:var(--muted);font-size:11px;flex-shrink:0}
+.dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.lv0 .dot{background:var(--navy)}
+.lv1 .dot{background:var(--teal)}
+.lv2 .dot{background:var(--teal-l)}
+.lv3 .dot{background:#94a3b8;border-radius:50%}
+.code{font-family:Consolas,monospace;font-size:11.5px;color:var(--muted);background:#f1f5f9;padding:1px 6px;border-radius:4px;flex-shrink:0}
+.nm{flex:1}
+.lv0 .nm{font-weight:700;color:var(--navy)}
+.lv1 .nm{font-weight:600}
+.cnt{font-size:11px;color:var(--muted);background:#eef2f7;padding:1px 8px;border-radius:10px;flex-shrink:0}
+.uchip{font-size:10px;background:var(--teal-bg);color:var(--teal);padding:1px 6px;border-radius:4px;margin-left:2px;font-weight:600;flex-shrink:0}
+.hit>.node-head{background:#fff7d6}
+.hit>.node-head .nm{font-weight:700}
+.statebox{padding:30px 22px;text-align:center;color:var(--muted)}
+.statebox .big{font-size:15px;color:var(--ink);font-weight:600;margin-bottom:6px}
+.statebox code{background:#f1f5f9;padding:2px 7px;border-radius:5px;font-size:12px;color:var(--navy)}
+.statebox.error .big{color:var(--red)}
+.spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:sp 0.8s linear infinite;margin:0 auto 14px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.foot{text-align:center;color:var(--muted);font-size:11.5px;margin:18px 0 30px}
+.warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:9px;padding:9px 14px;font-size:12px;margin-bottom:14px}
+body.dark{--bg:#0d1726;--card:#13202f;--ink:#dce4ee;--line:#243144;--muted:#8a99ab;--th:#1a2839;--navy:#cfe0f5;--accent-bg:#16263a}
+body.dark .node-head:hover{background:#1d2a3b}
+body.dark .code,body.dark .cnt{background:#243144;color:#c4cedb}
+body.dark .btn{background:#10302d;color:#67e8d4;border-color:#1d564f}
+body.dark .btn:hover{background:#13403a}
+body.dark .uchip{background:#10302d;color:#5eead4}
+body.dark .tsearch{background:#0f1b2a}
+body.dark .hit>.node-head{background:#3a3416}
+body.dark .stat{background:#1a2839}
+body.dark .warn{background:#3a2a10;border-color:#6b4f1d;color:#fcd9a8}
+@media print{.topbar,.tree-ctrl,.theme-btn,.reload-btn{display:none!important}.card{box-shadow:none;border:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-logo">PK</div>
+  <div class="brand-txt"><b>Probis Kemenkeu</b><span>Sekretariat Jenderal</span></div>
+  <div class="tb-spacer"></div>
+  <div class="crumb">Tree Diagram</div>
+  <div class="live" id="liveBadge"><span class="dot-live"></span><span id="liveTxt">Memuat…</span></div>
+  <button class="reload-btn" onclick="loadData()">Muat ulang</button>
+  <button class="theme-btn" onclick="document.body.classList.toggle('dark')">Tema</button>
+</header>
+<main class="wrap">
+  <div class="stats" id="statsRow" style="display:none">
+    <div class="stat"><b id="stDomain">–</b><span>Domain</span></div>
+    <div class="stat"><b id="stSub">–</b><span>Sub-domain</span></div>
+    <div class="stat"><b id="stGrp">–</b><span>Kelompok Proses</span></div>
+    <div class="stat"><b id="stProc">–</b><span>Proses</span></div>
+  </div>
+  <div class="card">
+    <h2>Tree Diagram Hirarki Probis (4 Level)</h2>
+    <p class="sub">Domain › Sub-domain › Kelompok Proses › Proses. Klik baris untuk buka/tutup. Data ditarik langsung dari Google Spreadsheet.</p>
+    <div class="tree-ctrl" id="treeCtrl" style="display:none">
+      <button class="btn" onclick="treeExpand(true)">Buka Semua</button>
+      <button class="btn" onclick="treeExpand(false)">Tutup Semua</button>
+      <button class="btn" onclick="expandPilot()">Sorot Domain 1</button>
+      <input id="treeSearch" class="tsearch" type="text" placeholder="Cari proses / kode / unit…" oninput="treeFilter(this.value)">
+      <span id="searchCount" class="scount"></span>
+    </div>
+    <ul class="tree" id="treeRoot"></ul>
+    <div class="statebox" id="stateBox">
+      <div class="spin"></div>
+      <div class="big">Memuat data dari Google Spreadsheet…</div>
+      <div>Pastikan ada koneksi internet.</div>
+    </div>
+  </div>
+  <div class="foot">Probis Kemenkeu · Tree Diagram Hirarki Probis (4 Level) · Sumber: Google Spreadsheet (live, auto-update)</div>
+</main>
+
+<script>
+/* ============================================================
+   KONFIGURASI — ISI URL CSV PUBLISH-TO-WEB DI BAWAH INI
+   ------------------------------------------------------------
+   Cara dapat URL: di Google Sheets →
+   File → Share → Publish to web → pilih sheet data master →
+   format "Comma-separated values (.csv)" → Publish → salin URL.
+   URL biasanya berbentuk:
+   https://docs.google.com/spreadsheets/d/e/2PACX-xxxx/pub?gid=830318978&single=true&output=csv
+   ============================================================ */
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQeyVIV9ZMgfeyTAdkNuy1nIRVcn89gSm3SmxNbvSyu0ooIzMnRrT-TYAZqiiruBA/pub?gid=830318978&single=true&output=csv";
+
+/* Nama header kolom yang dikenali (boleh salah satu / case-insensitive).
+   Jika header sheet Anda beda, tambahkan namanya ke daftar yang sesuai. */
+const COL_ALIASES = {
+  code: ["kode","code","id","kode hirarki","kode proses","level code","no"],
+  name: ["nama","nama proses","name","proses","nama level","uraian","nama probis"],
+  unit: ["unit","uic","ue1","unit eselon","unit pemilik","owner","unit in charge"]
+};
+/* ============================================================ */
+
+let RAW_ROWS = [];
+
+function $(id){return document.getElementById(id);}
+
+function setLive(state, text){
+  const b=$('liveBadge'); b.classList.remove('stale','err');
+  if(state==='ok'){} else if(state==='stale'){b.classList.add('stale');} else if(state==='err'){b.classList.add('err');}
+  $('liveTxt').textContent=text;
+}
+
+/* --- CSV parser (handle quotes, commas, newlines in fields) --- */
+function parseCSV(text){
+  const rows=[]; let row=[], field='', i=0, inQ=false;
+  while(i<text.length){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else {inQ=false;} }
+      else field+=c;
+    } else {
+      if(c==='"') inQ=true;
+      else if(c===','){ row.push(field); field=''; }
+      else if(c==='\n'){ row.push(field); rows.push(row); row=[]; field=''; }
+      else if(c==='\r'){ /* skip */ }
+      else field+=c;
+    }
+    i++;
+  }
+  if(field.length>0||row.length>0){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+function findColIndex(headers, aliases){
+  const h=headers.map(x=>String(x||'').trim().toLowerCase());
+  for(const a of aliases){
+    const idx=h.indexOf(a);
+    if(idx!==-1) return idx;
+  }
+  // partial match fallback
+  for(let i=0;i<h.length;i++){
+    for(const a of aliases){ if(h[i].includes(a)) return i; }
+  }
+  return -1;
+}
+
+const UNIT_TITLES = {
+  SETJEN:"Sekretariat Jenderal", DJP:"Ditjen Pajak", DJBC:"Ditjen Bea dan Cukai",
+  DJA:"Ditjen Anggaran", DJPB:"Ditjen Perbendaharaan", DJPb:"Ditjen Perbendaharaan",
+  DJKN:"Ditjen Kekayaan Negara", DJPK:"Ditjen Perimbangan Keuangan",
+  DJPPR:"Ditjen Pengelolaan Pembiayaan dan Risiko", DJSPSK:"Ditjen Strategi & Pengelolaan Sektor Keuangan",
+  ITJEN:"Inspektorat Jenderal", BKF:"Badan Kebijakan Fiskal", BPPK:"Badan Pendidikan & Pelatihan Keuangan",
+  LNSW:"Lembaga National Single Window", BATII:"BaTii"
+};
+
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+/* Build nested tree from flat rows keyed by hierarchical code */
+function buildTree(rows, ci){
+  const map={};   // code -> node
+  const roots=[];
+  // sort by code so parents come before children & natural order
+  rows.sort((a,b)=>{
+    const pa=a[ci.code].split('.').map(Number), pb=b[ci.code].split('.').map(Number);
+    for(let k=0;k<Math.max(pa.length,pb.length);k++){
+      const x=pa[k]||0, y=pb[k]||0; if(x!==y) return x-y;
+    }
+    return 0;
+  });
+  rows.forEach(r=>{
+    const code=String(r[ci.code]).trim();
+    if(!code) return;
+    const node={code:code, name:r[ci.name]||'', unit:(ci.unit>=0?String(r[ci.unit]||'').trim():''), children:[], level:code.split('.').length-1};
+    map[code]=node;
+    const parentCode=code.split('.').slice(0,-1).join('.');
+    if(parentCode && map[parentCode]) map[parentCode].children.push(node);
+    else roots.push(node);
+  });
+  return roots;
+}
+
+function countLeaves(node){
+  if(node.children.length===0) return 1;
+  return node.children.reduce((s,c)=>s+countLeaves(c),0);
+}
+
+function renderNode(node){
+  const hasKids=node.children.length>0;
+  const lv='lv'+Math.min(node.level,3);
+  let h='<li class="node '+lv+(hasKids?' collapsed':'')+'">';
+  h+='<div class="node-head"'+(hasKids?' onclick="tog(this)"':'')+'>';
+  h+='<span class="tw">'+(hasKids?'▶':'·')+'</span>';
+  h+='<span class="dot"></span>';
+  h+='<span class="code">'+esc(node.code)+'</span>';
+  h+='<span class="nm">'+esc(node.name)+'</span>';
+  if(hasKids){ h+='<span class="cnt">'+countLeaves(node)+(node.level===0?' proses':'')+'</span>'; }
+  else if(node.unit){ const t=UNIT_TITLES[node.unit.toUpperCase()]||node.unit; h+='<span class="uchip" title="'+esc(t)+'">'+esc(node.unit)+'</span>'; }
+  h+='</div>';
+  if(hasKids){ h+='<ul>'+node.children.map(renderNode).join('')+'</ul>'; }
+  h+='</li>';
+  return h;
+}
+
+function renderTree(roots){
+  const root=$('treeRoot');
+  root.innerHTML=roots.map(renderNode).join('');
+  // stats
+  const all=[]; (function walk(ns){ns.forEach(n=>{all.push(n);walk(n.children);});})(roots);
+  $('stDomain').textContent=all.filter(n=>n.level===0).length;
+  $('stSub').textContent=all.filter(n=>n.level===1).length;
+  $('stGrp').textContent=all.filter(n=>n.level===2).length;
+  $('stProc').textContent=all.filter(n=>n.children.length===0).length;
+  $('statsRow').style.display='flex';
+  $('treeCtrl').style.display='flex';
+  $('stateBox').style.display='none';
+}
+
+function showState(html, isError){
+  const sb=$('stateBox');
+  sb.style.display='block';
+  sb.className='statebox'+(isError?' error':'');
+  sb.innerHTML=html;
+  $('treeRoot').innerHTML='';
+  $('statsRow').style.display='none';
+  $('treeCtrl').style.display='none';
+}
+
+async function loadData(){
+  setLive('stale','Memuat…');
+  showState('<div class="spin"></div><div class="big">Memuat data dari Google Spreadsheet…</div><div>Pastikan ada koneksi internet.</div>', false);
+
+  if(CSV_URL.indexOf('PASTE_URL')===0 || !CSV_URL.startsWith('http')){
+    setLive('err','Belum dikonfigurasi');
+    showState('<div class="big">URL CSV belum diisi</div>'+
+      '<div style="margin-top:8px">Buka file ini di editor teks, cari baris <code>const CSV_URL</code> di dalam tag &lt;script&gt;, lalu tempel URL hasil <b>Publish to web (CSV)</b> dari Google Sheets.</div>', true);
+    return;
+  }
+
+  try{
+    const res=await fetch(CSV_URL,{cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const text=await res.text();
+    const rows=parseCSV(text).filter(r=>r.some(c=>String(c).trim()!==''));
+    if(rows.length<2) throw new Error('Data kosong');
+
+    const headers=rows[0];
+    const ci={
+      code:findColIndex(headers,COL_ALIASES.code),
+      name:findColIndex(headers,COL_ALIASES.name),
+      unit:findColIndex(headers,COL_ALIASES.unit)
+    };
+    if(ci.code===-1||ci.name===-1){
+      setLive('err','Kolom tak dikenali');
+      showState('<div class="big">Kolom kode atau nama tidak ditemukan</div>'+
+        '<div style="margin-top:8px">Header terbaca: <code>'+esc(headers.join(' | '))+'</code></div>'+
+        '<div style="margin-top:8px">Sesuaikan daftar <code>COL_ALIASES</code> di dalam script agar cocok dengan nama kolom sheet Anda.</div>', true);
+      return;
+    }
+
+    const dataRows=rows.slice(1).filter(r=>String(r[ci.code]||'').trim()!=='');
+    RAW_ROWS=dataRows;
+    const roots=buildTree(dataRows, ci);
+    if(roots.length===0) throw new Error('Tree kosong — periksa format kode');
+    renderTree(roots);
+    const now=new Date();
+    setLive('ok','Live · '+now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+' WIB');
+  }catch(err){
+    setLive('err','Gagal memuat');
+    const offline=(location.protocol==='file:');
+    let msg='<div class="big">Gagal menarik data dari Spreadsheet</div>';
+    msg+='<div style="margin-top:8px">'+esc(err.message)+'</div>';
+    if(offline){
+      msg+='<div style="margin-top:12px">File ini dibuka secara <b>lokal (file://)</b>. Browser memblokir pengambilan data dari internet pada mode ini (CORS). '+
+           'Buka melalui server/hosting, atau jalankan server lokal: <code>python -m http.server</code> lalu akses via <code>http://localhost:8000</code>.</div>';
+    } else {
+      msg+='<div style="margin-top:12px">Periksa: (1) URL CSV benar &amp; sudah di-<b>Publish to web</b>, (2) ada koneksi internet, (3) Sheet masih dipublish.</div>';
+    }
+    showState(msg, true);
+  }
+}
+
+/* --- interaksi tree --- */
+function tog(el){const li=el.parentElement;li.classList.toggle('collapsed');const tw=el.querySelector('.tw');if(tw.innerHTML==='▶'||tw.innerHTML==='▼')tw.innerHTML=li.classList.contains('collapsed')?'▶':'▼';}
+function treeExpand(open){document.querySelectorAll('#treeRoot .node').forEach(n=>{if(!n.querySelector('ul'))return;n.classList.toggle('collapsed',!open);const tw=n.querySelector('.tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML=open?'▼':'▶';});}
+function expandPilot(){treeExpand(false);const f=document.querySelector('#treeRoot .lv0');if(f){f.classList.remove('collapsed');const tw0=f.querySelector('.tw');if(tw0)tw0.innerHTML='▼';f.querySelectorAll(':scope > ul > .lv1').forEach(n=>{n.classList.remove('collapsed');const tw=n.querySelector('.tw');if(tw)tw.innerHTML='▼';});}}
+function treeFilter(q){
+  q=(q||'').trim().toLowerCase();
+  const root=$('treeRoot');
+  const nodes=root.querySelectorAll('.node');
+  const cnt=$('searchCount');
+  if(!q){nodes.forEach(n=>{n.style.display='';n.classList.remove('hit');});treeExpand(false);cnt.textContent='';return;}
+  let hits=0;
+  nodes.forEach(n=>{n.style.display='none';n.classList.remove('hit');});
+  nodes.forEach(n=>{
+    const head=n.querySelector(':scope > .node-head');
+    const txt=head?head.textContent.toLowerCase():'';
+    if(txt.includes(q)){
+      hits++; n.classList.add('hit'); n.style.display='';
+      let p=n.parentElement;
+      while(p&&p.id!=='treeRoot'){
+        if(p.classList&&p.classList.contains('node')){p.style.display='';p.classList.remove('collapsed');const tw=p.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';}
+        p=p.parentElement;
+      }
+      n.querySelectorAll('.node').forEach(d=>{d.style.display='';});
+      n.classList.remove('collapsed');
+      const tw=n.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';
+    }
+  });
+  cnt.textContent=hits+' hasil';
+}
+
+loadData();
+</script>
+</body>
+</html>
