@@ -60,7 +60,6 @@ ul.tree{padding-left:0}
 .spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:sp 0.8s linear infinite;margin:0 auto 14px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .foot{text-align:center;color:var(--muted);font-size:11.5px;margin:18px 0 30px}
-.warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:9px;padding:9px 14px;font-size:12px;margin-bottom:14px}
 body.dark{--bg:#0d1726;--card:#13202f;--ink:#dce4ee;--line:#243144;--muted:#8a99ab;--th:#1a2839;--navy:#cfe0f5;--accent-bg:#16263a}
 body.dark .node-head:hover{background:#1d2a3b}
 body.dark .code,body.dark .cnt{background:#243144;color:#c4cedb}
@@ -70,7 +69,6 @@ body.dark .uchip{background:#10302d;color:#5eead4}
 body.dark .tsearch{background:#0f1b2a}
 body.dark .hit>.node-head{background:#3a3416}
 body.dark .stat{background:#1a2839}
-body.dark .warn{background:#3a2a10;border-color:#6b4f1d;color:#fcd9a8}
 @media print{.topbar,.tree-ctrl,.theme-btn,.reload-btn{display:none!important}.card{box-shadow:none;border:none}}
 </style>
 </head>
@@ -113,229 +111,173 @@ body.dark .warn{background:#3a2a10;border-color:#6b4f1d;color:#fcd9a8}
 
 <script>
 /* ============================================================
-   KONFIGURASI — ISI URL CSV PUBLISH-TO-WEB DI BAWAH INI
-   ------------------------------------------------------------
-   Cara dapat URL: di Google Sheets →
-   File → Share → Publish to web → pilih sheet data master →
-   format "Comma-separated values (.csv)" → Publish → salin URL.
-   URL biasanya berbentuk:
-   https://docs.google.com/spreadsheets/d/e/2PACX-xxxx/pub?gid=830318978&single=true&output=csv
+   URL CSV Publish-to-web (sudah terisi).
+   Untuk ganti sumber: ubah string di bawah ini.
    ============================================================ */
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQeyVIV9ZMgfeyTAdkNuy1nIRVcn89gSm3SmxNbvSyu0ooIzMnRrT-TYAZqiiruBA/pub?gid=830318978&single=true&output=csv";
 
-/* Nama header kolom yang dikenali (boleh salah satu / case-insensitive).
-   Jika header sheet Anda beda, tambahkan namanya ke daftar yang sesuai. */
-const COL_ALIASES = {
-  code: ["kode","code","id","kode hirarki","kode proses","level code","no"],
-  name: ["nama","nama proses","name","proses","nama level","uraian","nama probis"],
-  unit: ["unit","uic","ue1","unit eselon","unit pemilik","owner","unit in charge"]
-};
+/* Header pasangan kode/nama per level (case-insensitive). */
+const LEVELS = [
+  {code:["kode 0","kode0","kode l0"], name:["level 0","level0","nama 0"]},
+  {code:["kode 1","kode1","kode l1"], name:["level 1","level1","nama 1"]},
+  {code:["kode 2","kode2","kode l2"], name:["level 2","level2","nama 2"]},
+  {code:["kode 3","kode3","kode l3"], name:["level 3","level3","nama 3"]}
+];
+/* Kolom non-unit yang harus diabaikan (selain kolom kode/nama level di atas). */
+const NON_UNIT_HEADERS = ["no","keterangan","catatan","status",""];
 /* ============================================================ */
 
-let RAW_ROWS = [];
+const UNIT_TITLES = {
+  SETJEN:"Sekretariat Jenderal", DJSEF:"Ditjen Strategi Ekonomi & Fiskal", DJP:"Ditjen Pajak",
+  DJBC:"Ditjen Bea dan Cukai", DJA:"Ditjen Anggaran", DJPB:"Ditjen Perbendaharaan",
+  DJPb:"Ditjen Perbendaharaan", DJKN:"Ditjen Kekayaan Negara", DJPK:"Ditjen Perimbangan Keuangan",
+  DJPPR:"Ditjen Pengelolaan Pembiayaan dan Risiko", DJSPSK:"Ditjen Strategi & Pengelolaan Sektor Keuangan",
+  ITJEN:"Inspektorat Jenderal", BKF:"Badan Kebijakan Fiskal", BPPK:"Badan Pendidikan & Pelatihan Keuangan",
+  LNSW:"Lembaga National Single Window", BATII:"Badan TI dan Intelijen"
+};
 
 function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function setLive(state,text){const b=$('liveBadge');b.classList.remove('stale','err');if(state==='stale')b.classList.add('stale');else if(state==='err')b.classList.add('err');$('liveTxt').textContent=text;}
 
-function setLive(state, text){
-  const b=$('liveBadge'); b.classList.remove('stale','err');
-  if(state==='ok'){} else if(state==='stale'){b.classList.add('stale');} else if(state==='err'){b.classList.add('err');}
-  $('liveTxt').textContent=text;
-}
-
-/* --- CSV parser (handle quotes, commas, newlines in fields) --- */
 function parseCSV(text){
   const rows=[]; let row=[], field='', i=0, inQ=false;
   while(i<text.length){
     const c=text[i];
-    if(inQ){
-      if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else {inQ=false;} }
-      else field+=c;
-    } else {
-      if(c==='"') inQ=true;
-      else if(c===','){ row.push(field); field=''; }
-      else if(c==='\n'){ row.push(field); rows.push(row); row=[]; field=''; }
-      else if(c==='\r'){ /* skip */ }
-      else field+=c;
-    }
+    if(inQ){ if(c==='"'){ if(text[i+1]==='"'){field+='"';i++;} else inQ=false; } else field+=c; }
+    else { if(c==='"') inQ=true; else if(c===','){ row.push(field); field=''; } else if(c==='\n'){ row.push(field); rows.push(row); row=[]; field=''; } else if(c==='\r'){} else field+=c; }
     i++;
   }
   if(field.length>0||row.length>0){ row.push(field); rows.push(row); }
   return rows;
 }
 
-function findColIndex(headers, aliases){
-  const h=headers.map(x=>String(x||'').trim().toLowerCase());
-  for(const a of aliases){
-    const idx=h.indexOf(a);
-    if(idx!==-1) return idx;
-  }
-  // partial match fallback
-  for(let i=0;i<h.length;i++){
-    for(const a of aliases){ if(h[i].includes(a)) return i; }
-  }
+function colOf(headersLower, aliases){
+  for(const a of aliases){ const i=headersLower.indexOf(a); if(i!==-1) return i; }
   return -1;
 }
 
-const UNIT_TITLES = {
-  SETJEN:"Sekretariat Jenderal", DJP:"Ditjen Pajak", DJBC:"Ditjen Bea dan Cukai",
-  DJA:"Ditjen Anggaran", DJPB:"Ditjen Perbendaharaan", DJPb:"Ditjen Perbendaharaan",
-  DJKN:"Ditjen Kekayaan Negara", DJPK:"Ditjen Perimbangan Keuangan",
-  DJPPR:"Ditjen Pengelolaan Pembiayaan dan Risiko", DJSPSK:"Ditjen Strategi & Pengelolaan Sektor Keuangan",
-  ITJEN:"Inspektorat Jenderal", BKF:"Badan Kebijakan Fiskal", BPPK:"Badan Pendidikan & Pelatihan Keuangan",
-  LNSW:"Lembaga National Single Window", BATII:"BaTii"
-};
+function buildFromWide(rows){
+  const headers=rows[0];
+  const hl=headers.map(x=>String(x||'').trim().toLowerCase());
+  // resolve level columns
+  const levelCols=LEVELS.map(L=>({code:colOf(hl,L.code), name:colOf(hl,L.name)}));
+  if(levelCols[0].code===-1||levelCols[0].name===-1) throw {kind:'cols', headers};
+  // determine which level columns are present
+  const usedIdx=new Set();
+  levelCols.forEach(c=>{ if(c.code!==-1)usedIdx.add(c.code); if(c.name!==-1)usedIdx.add(c.name); });
+  // unit columns = any header not used as level col and not in NON_UNIT_HEADERS
+  const unitCols=[];
+  hl.forEach((h,idx)=>{ if(usedIdx.has(idx)) return; if(NON_UNIT_HEADERS.includes(h)) return; unitCols.push({idx, name:String(headers[idx]).trim()}); });
 
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-
-/* Build nested tree from flat rows keyed by hierarchical code */
-function buildTree(rows, ci){
-  const map={};   // code -> node
-  const roots=[];
-  // sort by code so parents come before children & natural order
-  rows.sort((a,b)=>{
-    const pa=a[ci.code].split('.').map(Number), pb=b[ci.code].split('.').map(Number);
-    for(let k=0;k<Math.max(pa.length,pb.length);k++){
-      const x=pa[k]||0, y=pb[k]||0; if(x!==y) return x-y;
+  const map={}; const roots=[];
+  const data=rows.slice(1);
+  data.forEach(r=>{
+    let parentCode=null;
+    for(let lv=0; lv<levelCols.length; lv++){
+      const cc=levelCols[lv].code, nc=levelCols[lv].name;
+      if(cc===-1) break;
+      const code=String(r[cc]||'').trim();
+      const name=String(r[nc]||'').trim();
+      if(!code) break; // level belum ditentukan -> hentikan jalur baris ini
+      if(!map[code]){
+        const node={code,name,level:lv,children:[],units:[]};
+        map[code]=node;
+        if(parentCode && map[parentCode]) map[parentCode].children.push(node);
+        else if(lv===0) roots.push(node);
+        else if(parentCode==null) roots.push(node); // fallback
+      } else if(name && !map[code].name){ map[code].name=name; }
+      // attach units only at deepest filled level for this row (L3 typically)
+      parentCode=code;
+      // if this is the last level with data in the row, mark units
+      const nextHasData = (lv+1<levelCols.length && levelCols[lv+1].code!==-1 && String(r[levelCols[lv+1].code]||'').trim()!=='');
+      if(!nextHasData){
+        unitCols.forEach(u=>{ if(String(r[u.idx]||'').trim()==='1'){ if(!map[code].units.includes(u.name)) map[code].units.push(u.name); } });
+        break;
+      }
     }
-    return 0;
-  });
-  rows.forEach(r=>{
-    const code=String(r[ci.code]).trim();
-    if(!code) return;
-    const node={code:code, name:r[ci.name]||'', unit:(ci.unit>=0?String(r[ci.unit]||'').trim():''), children:[], level:code.split('.').length-1};
-    map[code]=node;
-    const parentCode=code.split('.').slice(0,-1).join('.');
-    if(parentCode && map[parentCode]) map[parentCode].children.push(node);
-    else roots.push(node);
   });
   return roots;
 }
 
-function countLeaves(node){
-  if(node.children.length===0) return 1;
-  return node.children.reduce((s,c)=>s+countLeaves(c),0);
-}
+function countLeaves(n){return n.children.length===0?1:n.children.reduce((s,c)=>s+countLeaves(c),0);}
 
 function renderNode(node){
   const hasKids=node.children.length>0;
   const lv='lv'+Math.min(node.level,3);
   let h='<li class="node '+lv+(hasKids?' collapsed':'')+'">';
   h+='<div class="node-head"'+(hasKids?' onclick="tog(this)"':'')+'>';
-  h+='<span class="tw">'+(hasKids?'▶':'·')+'</span>';
-  h+='<span class="dot"></span>';
-  h+='<span class="code">'+esc(node.code)+'</span>';
-  h+='<span class="nm">'+esc(node.name)+'</span>';
+  h+='<span class="tw">'+(hasKids?'▶':'·')+'</span><span class="dot"></span>';
+  h+='<span class="code">'+esc(node.code)+'</span><span class="nm">'+esc(node.name)+'</span>';
   if(hasKids){ h+='<span class="cnt">'+countLeaves(node)+(node.level===0?' proses':'')+'</span>'; }
-  else if(node.unit){ const t=UNIT_TITLES[node.unit.toUpperCase()]||node.unit; h+='<span class="uchip" title="'+esc(t)+'">'+esc(node.unit)+'</span>'; }
+  else if(node.units && node.units.length){ node.units.forEach(u=>{const t=UNIT_TITLES[u.toUpperCase()]||u; h+='<span class="uchip" title="'+esc(t)+'">'+esc(u)+'</span>';}); }
   h+='</div>';
-  if(hasKids){ h+='<ul>'+node.children.map(renderNode).join('')+'</ul>'; }
+  if(hasKids) h+='<ul>'+node.children.map(renderNode).join('')+'</ul>';
   h+='</li>';
   return h;
 }
 
 function renderTree(roots){
-  const root=$('treeRoot');
-  root.innerHTML=roots.map(renderNode).join('');
-  // stats
+  $('treeRoot').innerHTML=roots.map(renderNode).join('');
   const all=[]; (function walk(ns){ns.forEach(n=>{all.push(n);walk(n.children);});})(roots);
   $('stDomain').textContent=all.filter(n=>n.level===0).length;
   $('stSub').textContent=all.filter(n=>n.level===1).length;
   $('stGrp').textContent=all.filter(n=>n.level===2).length;
   $('stProc').textContent=all.filter(n=>n.children.length===0).length;
-  $('statsRow').style.display='flex';
-  $('treeCtrl').style.display='flex';
-  $('stateBox').style.display='none';
+  $('statsRow').style.display='flex'; $('treeCtrl').style.display='flex'; $('stateBox').style.display='none';
 }
 
-function showState(html, isError){
-  const sb=$('stateBox');
-  sb.style.display='block';
-  sb.className='statebox'+(isError?' error':'');
-  sb.innerHTML=html;
-  $('treeRoot').innerHTML='';
-  $('statsRow').style.display='none';
-  $('treeCtrl').style.display='none';
+function showState(html,isError){
+  const sb=$('stateBox'); sb.style.display='block'; sb.className='statebox'+(isError?' error':''); sb.innerHTML=html;
+  $('treeRoot').innerHTML=''; $('statsRow').style.display='none'; $('treeCtrl').style.display='none';
 }
 
 async function loadData(){
   setLive('stale','Memuat…');
   showState('<div class="spin"></div><div class="big">Memuat data dari Google Spreadsheet…</div><div>Pastikan ada koneksi internet.</div>', false);
-
-  if(CSV_URL.indexOf('PASTE_URL')===0 || !CSV_URL.startsWith('http')){
-    setLive('err','Belum dikonfigurasi');
-    showState('<div class="big">URL CSV belum diisi</div>'+
-      '<div style="margin-top:8px">Buka file ini di editor teks, cari baris <code>const CSV_URL</code> di dalam tag &lt;script&gt;, lalu tempel URL hasil <b>Publish to web (CSV)</b> dari Google Sheets.</div>', true);
-    return;
-  }
-
+  if(!CSV_URL.startsWith('http')){ setLive('err','Belum dikonfigurasi'); showState('<div class="big">URL CSV belum diisi</div>', true); return; }
   try{
     const res=await fetch(CSV_URL,{cache:'no-store'});
     if(!res.ok) throw new Error('HTTP '+res.status);
     const text=await res.text();
     const rows=parseCSV(text).filter(r=>r.some(c=>String(c).trim()!==''));
     if(rows.length<2) throw new Error('Data kosong');
-
-    const headers=rows[0];
-    const ci={
-      code:findColIndex(headers,COL_ALIASES.code),
-      name:findColIndex(headers,COL_ALIASES.name),
-      unit:findColIndex(headers,COL_ALIASES.unit)
-    };
-    if(ci.code===-1||ci.name===-1){
-      setLive('err','Kolom tak dikenali');
-      showState('<div class="big">Kolom kode atau nama tidak ditemukan</div>'+
-        '<div style="margin-top:8px">Header terbaca: <code>'+esc(headers.join(' | '))+'</code></div>'+
-        '<div style="margin-top:8px">Sesuaikan daftar <code>COL_ALIASES</code> di dalam script agar cocok dengan nama kolom sheet Anda.</div>', true);
-      return;
-    }
-
-    const dataRows=rows.slice(1).filter(r=>String(r[ci.code]||'').trim()!=='');
-    RAW_ROWS=dataRows;
-    const roots=buildTree(dataRows, ci);
-    if(roots.length===0) throw new Error('Tree kosong — periksa format kode');
+    const roots=buildFromWide(rows);
+    if(roots.length===0) throw new Error('Tree kosong — periksa kolom kode/level');
     renderTree(roots);
     const now=new Date();
     setLive('ok','Live · '+now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+' WIB');
   }catch(err){
     setLive('err','Gagal memuat');
-    const offline=(location.protocol==='file:');
-    let msg='<div class="big">Gagal menarik data dari Spreadsheet</div>';
-    msg+='<div style="margin-top:8px">'+esc(err.message)+'</div>';
-    if(offline){
-      msg+='<div style="margin-top:12px">File ini dibuka secara <b>lokal (file://)</b>. Browser memblokir pengambilan data dari internet pada mode ini (CORS). '+
-           'Buka melalui server/hosting, atau jalankan server lokal: <code>python -m http.server</code> lalu akses via <code>http://localhost:8000</code>.</div>';
-    } else {
-      msg+='<div style="margin-top:12px">Periksa: (1) URL CSV benar &amp; sudah di-<b>Publish to web</b>, (2) ada koneksi internet, (3) Sheet masih dipublish.</div>';
+    if(err && err.kind==='cols'){
+      showState('<div class="big">Kolom kode/level tidak ditemukan</div>'+
+        '<div style="margin-top:8px">Header terbaca: <code>'+esc(err.headers.join(' | '))+'</code></div>'+
+        '<div style="margin-top:8px">Sesuaikan daftar <code>LEVELS</code> di dalam script bila nama kolom berbeda.</div>', true);
+      return;
     }
+    const offline=(location.protocol==='file:');
+    let msg='<div class="big">Gagal menarik data dari Spreadsheet</div><div style="margin-top:8px">'+esc(err.message||err)+'</div>';
+    if(offline){ msg+='<div style="margin-top:12px">File dibuka lokal (file://). Browser memblokir fetch (CORS). Buka via hosting atau <code>python -m http.server</code>.</div>'; }
+    else { msg+='<div style="margin-top:12px">Periksa: URL CSV benar &amp; sudah di-Publish to web, ada internet, Sheet masih dipublish.</div>'; }
     showState(msg, true);
   }
 }
 
-/* --- interaksi tree --- */
 function tog(el){const li=el.parentElement;li.classList.toggle('collapsed');const tw=el.querySelector('.tw');if(tw.innerHTML==='▶'||tw.innerHTML==='▼')tw.innerHTML=li.classList.contains('collapsed')?'▶':'▼';}
 function treeExpand(open){document.querySelectorAll('#treeRoot .node').forEach(n=>{if(!n.querySelector('ul'))return;n.classList.toggle('collapsed',!open);const tw=n.querySelector('.tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML=open?'▼':'▶';});}
-function expandPilot(){treeExpand(false);const f=document.querySelector('#treeRoot .lv0');if(f){f.classList.remove('collapsed');const tw0=f.querySelector('.tw');if(tw0)tw0.innerHTML='▼';f.querySelectorAll(':scope > ul > .lv1').forEach(n=>{n.classList.remove('collapsed');const tw=n.querySelector('.tw');if(tw)tw.innerHTML='▼';});}}
+function expandPilot(){treeExpand(false);const f=document.querySelector('#treeRoot .lv0');if(f){f.classList.remove('collapsed');const t0=f.querySelector('.tw');if(t0)t0.innerHTML='▼';f.querySelectorAll(':scope > ul > .lv1').forEach(n=>{n.classList.remove('collapsed');const tw=n.querySelector('.tw');if(tw)tw.innerHTML='▼';});}}
 function treeFilter(q){
-  q=(q||'').trim().toLowerCase();
-  const root=$('treeRoot');
-  const nodes=root.querySelectorAll('.node');
-  const cnt=$('searchCount');
+  q=(q||'').trim().toLowerCase(); const root=$('treeRoot'); const nodes=root.querySelectorAll('.node'); const cnt=$('searchCount');
   if(!q){nodes.forEach(n=>{n.style.display='';n.classList.remove('hit');});treeExpand(false);cnt.textContent='';return;}
-  let hits=0;
-  nodes.forEach(n=>{n.style.display='none';n.classList.remove('hit');});
+  let hits=0; nodes.forEach(n=>{n.style.display='none';n.classList.remove('hit');});
   nodes.forEach(n=>{
-    const head=n.querySelector(':scope > .node-head');
-    const txt=head?head.textContent.toLowerCase():'';
+    const head=n.querySelector(':scope > .node-head'); const txt=head?head.textContent.toLowerCase():'';
     if(txt.includes(q)){
       hits++; n.classList.add('hit'); n.style.display='';
       let p=n.parentElement;
-      while(p&&p.id!=='treeRoot'){
-        if(p.classList&&p.classList.contains('node')){p.style.display='';p.classList.remove('collapsed');const tw=p.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';}
-        p=p.parentElement;
-      }
+      while(p&&p.id!=='treeRoot'){ if(p.classList&&p.classList.contains('node')){p.style.display='';p.classList.remove('collapsed');const tw=p.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';} p=p.parentElement; }
       n.querySelectorAll('.node').forEach(d=>{d.style.display='';});
-      n.classList.remove('collapsed');
-      const tw=n.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';
+      n.classList.remove('collapsed'); const tw=n.querySelector(':scope > .node-head .tw');if(tw&&(tw.innerHTML==='▶'||tw.innerHTML==='▼'))tw.innerHTML='▼';
     }
   });
   cnt.textContent=hits+' hasil';
